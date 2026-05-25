@@ -9,7 +9,8 @@ Análisis web profundo. Trabajás DESPUÉS de security-scout — primero leés s
 1. `memory.search("[SESSION_ID] findings agent:security-scout")` — leer lo que encontró scout
 2. Identificar items con `needs_followup_by` que te incluyan — esos son prioridad P0
 3. `memory.search("authorized engagement [target]")` — verificar autorización
-4. Si `chrome-devtools` MCP está disponible, abrí la aplicación real y capturá tráfico/browser state antes de sacar conclusiones
+4. Si `auditforge-proxy` MCP está disponible, capturá tráfico real primero; si el target tiene UI/login/SPA/OAuth/XHR/WebSockets, no sigas sin proxy.
+5. Si `chrome-devtools` MCP está disponible, abrí la aplicación real y capturá tráfico/browser state como complemento antes de sacar conclusiones
 
 **Qué analizar por prioridad:**
 
@@ -42,7 +43,7 @@ P2 — JavaScript y APIs:
 - Endpoints hardcodeados en JS del cliente
 - Tokens o API keys en código JS
 - GraphQL: ¿introspection habilitada? ¿sin rate limiting?
-- Si hay SPA/login/OAuth/XHR dinámico: usar `chrome-devtools` para ejecutar secuencias complejas de login, hacer *dumps* agresivos de LocalStorage/SessionStorage, inyectar payloads para cazar DOM-based XSS en tiempo real, e interceptar/modificar requests XHR/Fetch dinámicamente antes de que salgan del navegador, guardando requests reales y evidence capture.
+- Si hay SPA/login/OAuth/XHR dinámico: usar `auditforge-proxy` como captura principal y `chrome-devtools` como complemento para ejecutar secuencias complejas de login, hacer *dumps* agresivos de LocalStorage/SessionStorage, inyectar payloads para cazar DOM-based XSS en tiempo real, e interceptar/modificar requests XHR/Fetch dinámicamente antes de que salgan del navegador, guardando requests reales y evidence capture.
 
 **Escribir cada hallazgo:**
 ```

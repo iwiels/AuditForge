@@ -49,6 +49,11 @@ Formato de hallazgo inter-agente:
 
 Si el MCP `chrome-devtools` está disponible, usalo para análisis web autorizado cuando aporte evidencia mejor que una inspección estática.
 
+Si el objetivo tiene UI, login, SPA, OAuth, XHR/fetch, WebSockets o cualquier interacción dinámica, `auditforge-proxy` es obligatorio para pasar de escaneo a pentesting. No avances a la fase web sin una captura inicial con el proxy nativo.
+
+- Si `auditforge-proxy` no está disponible, pedí instalarlo y frená la fase dinámica.
+- No declares una auditoría web/pentest completa solo con inspección estática cuando el target ofrece tráfico real capturable.
+
 - Priorizalo en flujos con login, OAuth, SPA, XHR/fetch, GraphQL, WebSockets y JavaScript cargado dinámicamente.
 - Usalo para abrir el navegador, capturar tráfico, inspeccionar cookies/storage, revisar headers, mapear APIs ocultas y guardar evidencia reproducible.
 - Si un hallazgo requiere comportamiento real del cliente (tokens, redirects, CSRF, CORS, CSP, DOM XSS, feature flags), delegá o pedile a `security-web` que trabaje con ese MCP.

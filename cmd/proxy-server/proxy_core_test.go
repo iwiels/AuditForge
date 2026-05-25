@@ -1,19 +1,17 @@
 package main
 
 import (
-	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/pem"
 	"math/big"
-	"net"
 	"net/http"
 	"net/url"
 	"os"
-	"reflect"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -56,9 +54,9 @@ func TestRemoveHopByHeaders(t *testing.T) {
 	header.Set("Upgrade", "websocket")
 	header.Set("Proxy-Connection", "keep-alive")
 	header.Set("Content-Type", "text/plain") // should remain
-	header.Set("User-Agent", "test")        // should remain
+	header.Set("User-Agent", "test")         // should remain
 
-	removeHopBy hopHeaders(header)
+	removeHopHeaders(header)
 
 	if header.Get("Connection") != "" {
 		t.Error("Connection header should be removed")
@@ -86,15 +84,18 @@ func TestRemoveHopByHeaders(t *testing.T) {
 	}
 }
 
-// generateTestCA creates a temporary CA certificate and key for testing.
-func generateTestCA(t *testing.T) (tls.Certificate, *x509.Certificate, crypto.Signer) {
-	// Create a private key
+func writeTestCAFiles(t *testing.T) (string, string) {
+	t.Helper()
+
+	dir := t.TempDir()
+	certFile := filepath.Join(dir, "test_ca.crt")
+	keyFile := filepath.Join(dir, "test_ca.key")
+
 	privateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatalf("Failed to generate private key: %v", err)
 	}
 
-	// Create a self-signed certificate
 	template := x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject: pkix.Name{
@@ -109,58 +110,49 @@ func generateTestCA(t *testing.T) (tls.Certificate, *x509.Certificate, crypto.Si
 		IsCA:                  true,
 	}
 
-	derBytes, err := x509.CreateCertificate(rand.Reader, &template, &template, &privateKey.PublicKey(), privateKey)
+	derBytes, err := x509.CreateCertificate(rand.Reader, &template, &template, &privateKey.PublicKey, privateKey)
 	if err != nil {
 		t.Fatalf("Failed to create certificate: %v", err)
 	}
 
-	cert, err := x509.ParseCertificate(derBytes)
+	certOut, err := os.Create(certFile)
 	if err != nil {
-		t.Fatalf("Failed to parse certificate: %v", err)
+		t.Fatalf("Failed to create cert file: %v", err)
+	}
+	if err := pem.Encode(certOut, &pem.Block{Type: "CERTIFICATE", Bytes: derBytes}); err != nil {
+		_ = certOut.Close()
+		t.Fatalf("Failed to write cert file: %v", err)
+	}
+	if err := certOut.Close(); err != nil {
+		t.Fatalf("Failed to close cert file: %v", err)
 	}
 
-	tlsCert := tls.Certificate{
-		Certificate: [][]byte{derBytes},
-		PrivateKey:  privateKey,
-		Leaf:        cert,
+	keyBytes, err := x509.MarshalPKCS8PrivateKey(privateKey)
+	if err != nil {
+		t.Fatalf("Failed to marshal private key: %v", err)
+	}
+	keyOut, err := os.Create(keyFile)
+	if err != nil {
+		t.Fatalf("Failed to create key file: %v", err)
+	}
+	if err := pem.Encode(keyOut, &pem.Block{Type: "PRIVATE KEY", Bytes: keyBytes}); err != nil {
+		_ = keyOut.Close()
+		t.Fatalf("Failed to write key file: %v", err)
+	}
+	if err := keyOut.Close(); err != nil {
+		t.Fatalf("Failed to close key file: %v", err)
 	}
 
-	return tlsCert, cert, privateKey
+	return certFile, keyFile
 }
 
 // TestNewProxyServer tests creating a new proxy server instance.
 func TestNewProxyServer(t *testing.T) {
-	// Generate a test CA
-	caCert, caLeaf, caKey := generateTestCA(t)
-
-	// Write the CA cert and key to temporary files
-	// For simplicity, we'll use the in-memory bytes to create a tls.Certificate and then
-	// we'll create temporary files on disk.
-	// However, NewProxyServer expects file paths. We'll create temporary files.
-	certFile := "./test_ca.crt"
-	keyFile := "./test_ca.key"
-
-	// Encode the cert and key to PEM
-	certPEM := tls.EncodePeerCertificate(caLeaf)
-	keyPEM, err := x509.MarshalPKCS8PrivateKey(caKey)
-	if err != nil {
-		t.Fatalf("Failed to marshal private key: %v", err)
-	}
-
-	// Write files
-	if err := os.WriteFile(certFile, certPEM, 0o644); err != nil {
-		t.Fatalf("Failed to write cert file: %v", err)
-	}
-	if err := os.WriteFile(keyFile, keyPEM, 0o600); err != nil {
-		t.Fatalf("Failed to write key file: %v", err)
-	}
-	defer func() {
-		_ = os.Remove(certFile)
-		_ = os.Remove(keyFile)
-	}()
+	certFile, keyFile := writeTestCAFiles(t)
+	dbPath := filepath.Join(t.TempDir(), "proxy.db")
 
 	// Create the proxy server
-	proxy, err := NewProxyServer("127.0.0.1:0", certFile, keyFile)
+	proxy, err := NewProxyServer("127.0.0.1:0", certFile, keyFile, dbPath)
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
@@ -222,10 +214,12 @@ func TestInterceptorSetFilters(t *testing.T) {
 func TestInterceptorShouldIntercept(t *testing.T) {
 	i := NewInterceptor()
 
-	// No filters -> should intercept everything
-	if !i.ShouldIntercept(&http.Request{}) {
-		t.Fatalf("Expected to intercept when no filters are set")
+	// Disabled by default.
+	if i.ShouldIntercept(&http.Request{}) {
+		t.Fatalf("Expected not to intercept when disabled")
 	}
+
+	// No filters -> should intercept everything once enabled.
 	i.Enable()
 	if !i.ShouldIntercept(&http.Request{}) {
 		t.Fatalf("Expected to intercept when enabled and no filters")
@@ -242,7 +236,7 @@ func TestInterceptorShouldIntercept(t *testing.T) {
 	})
 	req := &http.Request{
 		Host: "example.com",
-		URL: &url.URL{Path: "/test"},
+		URL:  &url.URL{Path: "/test"},
 	}
 	if !i.ShouldIntercept(req) {
 		t.Fatalf("Expected to intercept request to example.com")
@@ -262,6 +256,30 @@ func TestInterceptorShouldIntercept(t *testing.T) {
 	req.URL.Path = "/other"
 	if i.ShouldIntercept(req) {
 		t.Fatalf("Expected not to intercept request with path /other")
+	}
+}
+
+// TestInterceptorShouldInterceptResponse tests the response interception logic.
+func TestInterceptorShouldInterceptResponse(t *testing.T) {
+	i := NewInterceptor()
+	req, err := http.NewRequest(http.MethodGet, "https://example.com/test", nil)
+	if err != nil {
+		t.Fatalf("Failed to create request: %v", err)
+	}
+	resp := &http.Response{StatusCode: 200}
+
+	if i.ShouldInterceptResponse(req, resp) {
+		t.Fatalf("Expected response interception to be disabled by default")
+	}
+
+	i.EnableResponse()
+	i.SetResponseFilters([]InterceptFilter{{HostPattern: "example.com", StatusCode: 200}})
+	if !i.ShouldInterceptResponse(req, resp) {
+		t.Fatalf("Expected matching response to be intercepted")
+	}
+	resp.StatusCode = 404
+	if i.ShouldInterceptResponse(req, resp) {
+		t.Fatalf("Expected non-matching status code to be skipped")
 	}
 }
 

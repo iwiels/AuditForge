@@ -1,8 +1,7 @@
 package main
 
 import (
-	"database/sql"
-	"encoding/json"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -10,19 +9,25 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 )
 
-func TestNewProxyStorage(t *testing.T) {
-	// Test with a temporary file
-	dbPath := "./test_storage.db"
-	defer func() { _ = sql.Open("sqlite3", dbPath) }() // Ensure cleanup
+func newTestStorage(t *testing.T, name string) *ProxyStorage {
+	t.Helper()
 
-	storage, err := NewProxyStorage(dbPath)
+	storage, err := NewProxyStorage(filepath.Join(t.TempDir(), name))
 	if err != nil {
 		t.Fatalf("Expected no error, got %v", err)
 	}
+	t.Cleanup(func() {
+		_ = storage.Close()
+	})
+
+	return storage
+}
+
+func TestNewProxyStorage(t *testing.T) {
+	storage := newTestStorage(t, "test_storage.db")
 	if storage == nil {
 		t.Fatalf("Expected storage to be not nil")
 	}
-	defer storage.Close()
 
 	// Check that the DB is set and not nil
 	if storage.db == nil {
@@ -31,32 +36,25 @@ func TestNewProxyStorage(t *testing.T) {
 }
 
 func TestSaveRequestAndGetRequest(t *testing.T) {
-	dbPath := "./test_storage2.db"
-	defer func() { _ = sql.Open("sqlite3", dbPath) }()
-
-	storage, err := NewProxyStorage(dbPath)
-	if err != nil {
-		t.Fatalf("Expected no error, got %v", err)
-	}
-	defer storage.Close()
+	storage := newTestStorage(t, "test_storage2.db")
 
 	// Create a sample RequestResponse
 	rr := &RequestResponse{
-		ID:             "test-id",
-		Timestamp:      time.Now(),
-		Method:         "GET",
-		URL:            "http://example.com/path",
-		Host:           "example.com",
-		Path:           "/path",
-		Query:          "",
-		RequestHeaders: map[string]string{"User-Agent": "test"},
-		RequestBody:    []byte("test body"),
-		ResponseStatus: 200,
+		ID:              "test-id",
+		Timestamp:       time.Now(),
+		Method:          "GET",
+		URL:             "http://example.com/path",
+		Host:            "example.com",
+		Path:            "/path",
+		Query:           "",
+		RequestHeaders:  map[string]string{"User-Agent": "test"},
+		RequestBody:     []byte("test body"),
+		ResponseStatus:  200,
 		ResponseHeaders: map[string]string{"Content-Type": "text/plain"},
-		ResponseBody:   []byte("response body"),
-		Duration:       100 * time.Millisecond,
-		IsIntercepted:  false,
-		Tags:           []string{"tag1", "tag2"},
+		ResponseBody:    []byte("response body"),
+		Duration:        100 * time.Millisecond,
+		IsIntercepted:   false,
+		Tags:            []string{"tag1", "tag2"},
 	}
 
 	// Save the request
@@ -81,31 +79,17 @@ func TestSaveRequestAndGetRequest(t *testing.T) {
 }
 
 func TestSaveRequest_Nil(t *testing.T) {
-	dbPath := "./test_storage3.db"
-	defer func() { _ = sql.Open("sqlite3", dbPath) }()
-
-	storage, err := NewProxyStorage(dbPath)
-	if err != nil {
-		t.Fatalf("Expected no error, got %v", err)
-	}
-	defer storage.Close()
+	storage := newTestStorage(t, "test_storage3.db")
 
 	// Save a nil request should return an error
-	err = storage.SaveRequest(nil)
+	err := storage.SaveRequest(nil)
 	if err == nil {
 		t.Fatalf("Expected error when saving nil request")
 	}
 }
 
 func TestSearchRequests(t *testing.T) {
-	dbPath := "./test_storage4.db"
-	defer func() { _ = sql.Open("sqlite3", dbPath) }()
-
-	storage, err := NewProxyStorage(dbPath)
-	if err != nil {
-		t.Fatalf("Expected no error, got %v", err)
-	}
-	defer storage.Close()
+	storage := newTestStorage(t, "test_storage4.db")
 
 	// Insert a few requests
 	now := time.Now()
@@ -126,12 +110,12 @@ func TestSearchRequests(t *testing.T) {
 		Path:      "/path2",
 	}
 	rr3 := &RequestResponse{
-		ID:        "3",
-		Timestamp: now.Add(-2 * time.Hour),
-		Method:    "GET",
-		URL:       "http://example.com/path3",
-		Host:      "example.com",
-		Path:      "/path3",
+		ID:            "3",
+		Timestamp:     now.Add(-2 * time.Hour),
+		Method:        "GET",
+		URL:           "http://example.com/path3",
+		Host:          "example.com",
+		Path:          "/path3",
 		IsIntercepted: true,
 	}
 
@@ -183,14 +167,19 @@ func TestSearchRequests(t *testing.T) {
 }
 
 func TestSaveFindingAndGetFindings(t *testing.T) {
-	dbPath := "./test_storage5.db"
-	defer func() { _ = sql.Open("sqlite3", dbPath) }()
+	storage := newTestStorage(t, "test_storage5.db")
 
-	storage, err := NewProxyStorage(dbPath)
-	if err != nil {
-		t.Fatalf("Expected no error, got %v", err)
+	relatedRequest := &RequestResponse{
+		ID:        "request-id",
+		Timestamp: time.Now(),
+		Method:    "GET",
+		URL:       "http://example.com/request",
+		Host:      "example.com",
+		Path:      "/request",
 	}
-	defer storage.Close()
+	if err := storage.SaveRequest(relatedRequest); err != nil {
+		t.Fatalf("Failed to save request for finding: %v", err)
+	}
 
 	// Create a sample SecurityFinding
 	finding := &SecurityFinding{
@@ -246,14 +235,7 @@ func TestSaveFindingAndGetFindings(t *testing.T) {
 }
 
 func TestGetStats(t *testing.T) {
-	dbPath := "./test_storage6.db"
-	defer func() { _ = sql.Open("sqlite3", dbPath) }()
-
-	storage, err := NewProxyStorage(dbPath)
-	if err != nil {
-		t.Fatalf("Expected no error, got %v", err)
-	}
-	defer storage.Close()
+	storage := newTestStorage(t, "test_storage6.db")
 
 	// Initially, stats should be zero
 	stats, err := storage.GetStats()

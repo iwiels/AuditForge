@@ -311,8 +311,8 @@ func (p *ProxyServer) certificateForHost(host string) (*tls.Certificate, error) 
 
 	cert := &tls.Certificate{
 		Certificate: [][]byte{der, p.caCert.Certificate[0]},
-		PrivateKey:   p.leafKey,
-		Leaf:         leaf,
+		PrivateKey:  p.leafKey,
+		Leaf:        leaf,
 	}
 
 	p.certMu.Lock()
@@ -507,7 +507,15 @@ func (p *ProxyServer) handleInterceptedRequest(reqResp *RequestResponse, req *ht
 	select {
 	case modifiedReq := <-p.interceptor.GetActionChannel(reqResp.ID):
 		if modifiedReq.Action == "drop" {
-			p.sendErrorResponse(clientConn, 403, "Request dropped by interceptor")
+			statusCode := modifiedReq.DropStatusCode
+			if statusCode <= 0 {
+				statusCode = http.StatusForbidden
+			}
+			message := http.StatusText(statusCode)
+			if message == "" {
+				message = "Request dropped by interceptor"
+			}
+			p.sendErrorResponse(clientConn, statusCode, message)
 		} else if modifiedReq.Action == "forward" {
 			p.forwardModifiedRequest(reqResp, modifiedReq, serverConn, clientConn)
 		}
@@ -554,6 +562,14 @@ func (p *ProxyServer) forwardRequest(reqResp *RequestResponse, req *http.Request
 	reqResp.ResponseStatus = resp.StatusCode
 	reqResp.ResponseBody = body
 	reqResp.Duration = time.Since(start)
+	if p.interceptor.ShouldInterceptResponse(req, resp) {
+		reqResp.IsIntercepted = true
+		if reqResp.InterceptAction == "" {
+			reqResp.InterceptAction = "response-intercepted"
+		} else {
+			reqResp.InterceptAction = reqResp.InterceptAction + "+response"
+		}
+	}
 
 	respHeaders := make(map[string]string)
 	for name, values := range resp.Header {
@@ -625,14 +641,17 @@ type InterceptAction struct {
 	Action          string // "forward", "drop", "modify"
 	ModifiedBody    []byte
 	ModifiedHeaders map[string]string
+	DropStatusCode  int
 }
 
 // Interceptor gestiona la lógica de interceptación
 type Interceptor struct {
-	enabled       bool
-	filters       []InterceptFilter
-	actionChans   map[string]chan *InterceptAction
-	mutex         sync.RWMutex
+	enabled         bool
+	responseEnabled bool
+	filters         []InterceptFilter
+	responseFilters []InterceptFilter
+	actionChans     map[string]chan *InterceptAction
+	mutex           sync.RWMutex
 }
 
 // InterceptFilter define cuándo interceptar un request
@@ -641,13 +660,15 @@ type InterceptFilter struct {
 	PathPattern   string
 	MethodPattern string
 	ContainsBody  *bool
+	StatusCode    int
 }
 
 // NewInterceptor crea un nuevo interceptor
 func NewInterceptor() *Interceptor {
 	return &Interceptor{
-		filters:     []InterceptFilter{},
-		actionChans: make(map[string]chan *InterceptAction),
+		filters:         []InterceptFilter{},
+		responseFilters: []InterceptFilter{},
+		actionChans:     make(map[string]chan *InterceptAction),
 	}
 }
 
@@ -664,6 +685,16 @@ func (i *Interceptor) Disable() {
 // SetFilters establece filtros de interceptación
 func (i *Interceptor) SetFilters(filters []InterceptFilter) {
 	i.filters = filters
+}
+
+// EnableResponse activa la interceptación pasiva de respuestas.
+func (i *Interceptor) EnableResponse() {
+	i.responseEnabled = true
+}
+
+// SetResponseFilters establece filtros para la interceptación de respuestas.
+func (i *Interceptor) SetResponseFilters(filters []InterceptFilter) {
+	i.responseFilters = filters
 }
 
 // ShouldIntercept determina si un request debe interceptarse
@@ -685,6 +716,25 @@ func (i *Interceptor) ShouldIntercept(req *http.Request) bool {
 	return false
 }
 
+// ShouldInterceptResponse determina si una respuesta debe marcarse como interceptada.
+func (i *Interceptor) ShouldInterceptResponse(req *http.Request, resp *http.Response) bool {
+	if !i.responseEnabled || resp == nil {
+		return false
+	}
+
+	if len(i.responseFilters) == 0 {
+		return true
+	}
+
+	for _, filter := range i.responseFilters {
+		if i.matchesResponseFilter(req, resp, filter) {
+			return true
+		}
+	}
+
+	return false
+}
+
 // matchesFilter verifica si un request coincide con un filtro
 func (i *Interceptor) matchesFilter(req *http.Request, filter InterceptFilter) bool {
 	if filter.HostPattern != "" && !strings.Contains(req.Host, filter.HostPattern) {
@@ -694,6 +744,16 @@ func (i *Interceptor) matchesFilter(req *http.Request, filter InterceptFilter) b
 		return false
 	}
 	if filter.MethodPattern != "" && req.Method != filter.MethodPattern {
+		return false
+	}
+	return true
+}
+
+func (i *Interceptor) matchesResponseFilter(req *http.Request, resp *http.Response, filter InterceptFilter) bool {
+	if !i.matchesFilter(req, filter) {
+		return false
+	}
+	if filter.StatusCode > 0 && resp.StatusCode != filter.StatusCode {
 		return false
 	}
 	return true

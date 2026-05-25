@@ -7,7 +7,7 @@ import (
 )
 
 //go:embed prompts/*.md
-//go:embed opencode/commands/*.md opencode/agents/*.md opencode/plugins/*.ts
+//go:embed opencode/commands/*.md opencode/agents/*.md
 //go:embed claude/*.md claude/commands/*.md
 //go:embed cursor/agents/*.md
 //go:embed gemini/GEMINI.md gemini/commands/*.toml gemini/agents/*.md

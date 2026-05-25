@@ -8,7 +8,7 @@ import (
 )
 
 var allSpecialistSubAgents = []string{"security-scout", "security-web", "security-report", "security-memory", "security-supply-chain"}
-var allSpecialistNativeAgents = []string{"security-orchestrator", "security-scout", "security-web", "security-report", "security-memory", "security-code", "security-compliance", "security-ops"}
+var allSpecialistNativeAgents = []string{"security-orchestrator", "security-scout", "security-web", "security-report", "security-memory", "security-code", "security-ops"}
 
 var auditProfiles = []model.AuditProfile{
 	{

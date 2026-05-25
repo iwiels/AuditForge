@@ -102,7 +102,7 @@ func (a *OpenCodeAdapter) AgentOverlayPath(homeDir string) string {
 }
 
 func (a *OpenCodeAdapter) EmbeddedAgentOverlayAsset() string {
-	return "opencode/security-overlay.json"
+	return ""
 }
 
 func (a *OpenCodeAdapter) SupportsAgentPlugins() bool { return true }

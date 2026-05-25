@@ -118,7 +118,7 @@ func (s *ProxyStorage) SaveRequest(rr *RequestResponse) error {
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		rr.ID, rr.Timestamp, rr.Method, rr.URL, rr.Host, rr.Path, rr.Query,
 		reqHeaders, rr.RequestBody, rr.ResponseStatus, respHeaders, rr.ResponseBody,
-		int(rr.Duration.Milliseconds()), rr.IsIntercepted, rr.InterceptAction, tags,
+		rr.Duration.Milliseconds(), rr.IsIntercepted, rr.InterceptAction, tags,
 	)
 
 	return err
@@ -128,6 +128,7 @@ func (s *ProxyStorage) SaveRequest(rr *RequestResponse) error {
 func (s *ProxyStorage) GetRequest(id string) (*RequestResponse, error) {
 	var rr RequestResponse
 	var reqHeaders, respHeaders, tags string
+	var durationMillis int64
 
 	err := s.db.QueryRow(`
 		SELECT id, timestamp, method, url, host, path, query, request_headers, request_body,
@@ -135,7 +136,7 @@ func (s *ProxyStorage) GetRequest(id string) (*RequestResponse, error) {
 		FROM requests WHERE id = ?`, id).Scan(
 		&rr.ID, &rr.Timestamp, &rr.Method, &rr.URL, &rr.Host, &rr.Path, &rr.Query,
 		&reqHeaders, &rr.RequestBody, &rr.ResponseStatus, &respHeaders, &rr.ResponseBody,
-		&rr.Duration, &rr.IsIntercepted, &rr.InterceptAction, &tags,
+		&durationMillis, &rr.IsIntercepted, &rr.InterceptAction, &tags,
 	)
 
 	if err != nil {
@@ -151,6 +152,7 @@ func (s *ProxyStorage) GetRequest(id string) (*RequestResponse, error) {
 	if err := json.Unmarshal([]byte(tags), &rr.Tags); err != nil {
 		return nil, fmt.Errorf("unmarshal request tags: %w", err)
 	}
+	rr.Duration = time.Duration(durationMillis) * time.Millisecond
 
 	return &rr, nil
 }
@@ -185,7 +187,7 @@ func (s *ProxyStorage) SearchRequests(filters RequestFilters) ([]*RequestRespons
 	}
 	if filters.Since != nil {
 		query += " AND timestamp > ?"
-		args = append(args, filters.Since)
+		args = append(args, *filters.Since)
 	}
 
 	query += " ORDER BY timestamp DESC"
@@ -204,11 +206,13 @@ func (s *ProxyStorage) SearchRequests(filters RequestFilters) ([]*RequestRespons
 	var results []*RequestResponse
 	for rows.Next() {
 		var rr RequestResponse
+		var durationMillis int64
 		err := rows.Scan(&rr.ID, &rr.Timestamp, &rr.Method, &rr.URL, &rr.Host, &rr.Path,
-			&rr.ResponseStatus, &rr.Duration, &rr.IsIntercepted)
+			&rr.ResponseStatus, &durationMillis, &rr.IsIntercepted)
 		if err != nil {
 			return nil, err
 		}
+		rr.Duration = time.Duration(durationMillis) * time.Millisecond
 		results = append(results, &rr)
 	}
 	if err := rows.Err(); err != nil {
@@ -420,9 +424,9 @@ type FindingFilters struct {
 
 // ProxyStats contiene estadísticas del proxy
 type ProxyStats struct {
-	TotalRequests      int            `json:"total_requests"`
-	InterceptedRequests int           `json:"intercepted_requests"`
-	UniqueHosts        int            `json:"unique_hosts"`
-	TotalFindings      int            `json:"total_findings"`
-	FindingsBySeverity map[string]int `json:"findings_by_severity"`
+	TotalRequests       int            `json:"total_requests"`
+	InterceptedRequests int            `json:"intercepted_requests"`
+	UniqueHosts         int            `json:"unique_hosts"`
+	TotalFindings       int            `json:"total_findings"`
+	FindingsBySeverity  map[string]int `json:"findings_by_severity"`
 }

@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"orquestador-auditor/internal/agents"
 	"orquestador-auditor/internal/components/filemerge"
@@ -24,7 +25,7 @@ func Inject(homeDir string, adapter agents.Adapter) error {
 		return err
 	}
 
-	content, err := configFor(adapter)
+	content, err := configFor(homeDir, adapter)
 	if err != nil {
 		return err
 	}
@@ -41,7 +42,7 @@ func Inject(homeDir string, adapter agents.Adapter) error {
 	}
 }
 
-func configFor(adapter agents.Adapter) ([]byte, error) {
+func configFor(homeDir string, adapter agents.Adapter) ([]byte, error) {
 	cmdPath := resolveOrchestratorCommand()
 
 	switch adapter.MCPStrategy() {
@@ -57,7 +58,7 @@ func configFor(adapter agents.Adapter) ([]byte, error) {
 	case model.StrategyMergeIntoSettings:
 		// OpenCode: merge en opencode.json bajo clave "mcp"
 		return json.MarshalIndent(map[string]any{
-			"mcp": mapWithReplaceSentinel(opencodeMCPServers(cmdPath)),
+			"mcp": mapWithReplaceSentinel(opencodeMCPServers(homeDir, cmdPath)),
 		}, "", "  ")
 
 	case model.StrategyMCPConfigFile:
@@ -99,7 +100,7 @@ func resolveOrchestratorCommand() string {
 	return cmdPath
 }
 
-func opencodeMCPServers(orchestratorCmd string) map[string]any {
+func opencodeMCPServers(homeDir, orchestratorCmd string) map[string]any {
 	servers := map[string]any{
 		"security-audit": map[string]any{
 			"type":    "local",
@@ -107,10 +108,54 @@ func opencodeMCPServers(orchestratorCmd string) map[string]any {
 			"enabled": true,
 		},
 	}
+	if proxy := auditForgeProxyServerConfig(homeDir); proxy != nil {
+		servers["auditforge-proxy"] = proxy
+	}
 	if chrome := chromeDevToolsServerConfig(); chrome != nil {
 		servers["chrome-devtools"] = chrome
 	}
 	return servers
+}
+
+func auditForgeProxyServerConfig(homeDir string) map[string]any {
+	command := auditForgeProxyCommand(homeDir)
+	if len(command) == 0 {
+		return nil
+	}
+
+	server := map[string]any{
+		"type":    "local",
+		"command": command,
+		"enabled": true,
+		"timeout": 30000,
+	}
+	if runtime.GOOS == "windows" {
+		server["environment"] = map[string]any{
+			"SystemRoot":   os.Getenv("SystemRoot"),
+			"PROGRAMFILES": os.Getenv("PROGRAMFILES"),
+		}
+	}
+	return server
+}
+
+func auditForgeProxyCommand(homeDir string) []string {
+	if hasCommand("auditforge-proxy") {
+		return []string{"auditforge-proxy"}
+	}
+	if strings.TrimSpace(homeDir) == "" {
+		return nil
+	}
+
+	binaryName := "auditforge-proxy"
+	if runtime.GOOS == "windows" {
+		binaryName += ".exe"
+	}
+
+	proxyPath := filepath.Join(homeDir, ".auditforge", "proxy", binaryName)
+	if _, err := os.Stat(proxyPath); err == nil {
+		return []string{proxyPath}
+	}
+	return nil
 }
 
 func chromeDevToolsServerConfig() map[string]any {

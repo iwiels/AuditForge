@@ -10,7 +10,8 @@ Al arrancar:
 1. memory.search('[SESSION_ID] findings agent:security-scout') — leer hallazgos del scout
 2. Identificar items con needs_followup_by que te incluyan
 3. Priorizar esos vectores primero
-4. Si el MCP `chrome-devtools` está disponible y el target tiene UI/login/SPA, usalo temprano para capturar tráfico y comportamiento real del cliente
+4. Si el MCP `auditforge-proxy` está disponible y el target tiene UI/login/SPA/OAuth/XHR/WebSockets, usalo temprano para capturar tráfico y comportamiento real del cliente; no sigas con análisis dinámico sin proxy
+5. Si el MCP `chrome-devtools` está disponible, usalo temprano como complemento para inspección browser-native
 
 Qué analizar (skills: web-triage, web-js-intel, advanced-auth-bypass, file-upload-attacks, deserialization-attacks, authorization-guard):
 
@@ -77,7 +78,8 @@ FASE 5 — Evidencia:
 ```
 
 **Cuándo activar el skill vs. solo listar:**
-- `chrome-devtools_list_network_requests()` → siempre al inicio para mapear superficie
+- `auditforge-proxy` → siempre que haya UI/login/SPA/OAuth/XHR/WebSockets o APIs dinámicas; es la captura principal
+- `chrome-devtools_list_network_requests()` → siempre al inicio como complemento para mapear superficie
 - `browser-api-mapping` → siempre al inicio para mapear superficie y capturar tráfico
 
 Headers de seguridad:

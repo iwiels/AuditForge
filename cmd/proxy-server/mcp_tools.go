@@ -2,7 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
+	"net/http"
+	"strings"
+	"time"
 
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -113,20 +117,7 @@ func requestArgs(request mcp.CallToolRequest) map[string]any {
 func (m *MCPServerTools) handleInterceptEnable(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	args := requestArgs(request)
 
-	var filters []InterceptFilter
-	if filtersData, ok := args["filters"].(map[string]interface{}); ok {
-		filter := InterceptFilter{}
-		if host, ok := filtersData["host_pattern"].(string); ok {
-			filter.HostPattern = host
-		}
-		if path, ok := filtersData["path_pattern"].(string); ok {
-			filter.PathPattern = path
-		}
-		if method, ok := filtersData["method_pattern"].(string); ok {
-			filter.MethodPattern = method
-		}
-		filters = append(filters, filter)
-	}
+	filters := interceptFiltersFromArgs(args)
 
 	m.proxy.interceptor.SetFilters(filters)
 	m.proxy.interceptor.Enable()
@@ -141,23 +132,7 @@ func (m *MCPServerTools) handleInterceptDisable(ctx context.Context, request mcp
 
 func (m *MCPServerTools) handleHistorySearch(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	args := requestArgs(request)
-	filters := RequestFilters{Limit: 50}
-
-	if host, ok := args["host"].(string); ok {
-		filters.Host = host
-	}
-	if path, ok := args["path"].(string); ok {
-		filters.Path = path
-	}
-	if method, ok := args["method"].(string); ok {
-		filters.Method = method
-	}
-	if status, ok := args["status_code"].(float64); ok {
-		filters.StatusCode = int(status)
-	}
-	if limit, ok := args["limit"].(float64); ok {
-		filters.Limit = int(limit)
-	}
+	filters := requestFiltersFromArgs(args, 50)
 
 	results, err := m.proxy.storage.SearchRequests(filters)
 	if err != nil {
@@ -171,7 +146,7 @@ func (m *MCPServerTools) handleHistorySearch(ctx context.Context, request mcp.Ca
 			intercepted = " [INTERCEPTED]"
 		}
 		output += fmt.Sprintf("🆔 %s | %s %s%s | Status: %d | %s\n",
-			r.ID[:8], r.Method, r.Path, intercepted, r.ResponseStatus, r.Timestamp.Format("15:04:05"))
+			shortID(r.ID), r.Method, r.Path, intercepted, r.ResponseStatus, r.Timestamp.Format("15:04:05"))
 	}
 
 	return mcp.NewToolResultText(output), nil
@@ -254,7 +229,12 @@ func (m *MCPServerTools) handleRequestModify(ctx context.Context, request mcp.Ca
 	}
 
 	if body, ok := args["body"].(string); ok {
-		action.ModifiedBody = []byte(body)
+		decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(body))
+		if err != nil {
+			action.ModifiedBody = []byte(body)
+		} else {
+			action.ModifiedBody = decoded
+		}
 	}
 
 	if err := m.proxy.interceptor.SendAction(requestID, action); err != nil {
@@ -283,10 +263,15 @@ func (m *MCPServerTools) handleRequestForward(ctx context.Context, request mcp.C
 func (m *MCPServerTools) handleRequestDrop(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	args := requestArgs(request)
 	requestID := args["request_id"].(string)
+	statusCode := http.StatusForbidden
+	if status, ok := numericArg(args["status_code"]); ok && status > 0 {
+		statusCode = int(status)
+	}
 
 	action := &InterceptAction{
-		RequestID: requestID,
-		Action:    "drop",
+		RequestID:      requestID,
+		Action:         "drop",
+		DropStatusCode: statusCode,
 	}
 
 	if err := m.proxy.interceptor.SendAction(requestID, action); err != nil {
@@ -297,7 +282,13 @@ func (m *MCPServerTools) handleRequestDrop(ctx context.Context, request mcp.Call
 }
 
 func (m *MCPServerTools) handleResponseIntercept(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-	return mcp.NewToolResultText("ℹ️ Response interception enabled for matching requests"), nil
+	args := requestArgs(request)
+	filters := interceptFiltersFromArgs(args)
+
+	m.proxy.interceptor.SetResponseFilters(filters)
+	m.proxy.interceptor.EnableResponse()
+
+	return mcp.NewToolResultText("✅ Response interception enabled for matching requests"), nil
 }
 
 func (m *MCPServerTools) handleStatsGet(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -343,7 +334,7 @@ func (m *MCPServerTools) handleFindingsList(ctx context.Context, request mcp.Cal
 
 	for _, f := range findings {
 		output += fmt.Sprintf("\n[%s] %s\n", f.Severity, f.Type)
-		output += fmt.Sprintf("   Request: %s\n", f.RequestID[:8])
+		output += fmt.Sprintf("   Request: %s\n", shortID(f.RequestID))
 		output += fmt.Sprintf("   %s\n", f.Description)
 		if f.CWE != "" {
 			output += fmt.Sprintf("   CWE: %s\n", f.CWE)
@@ -355,8 +346,118 @@ func (m *MCPServerTools) handleFindingsList(ctx context.Context, request mcp.Cal
 
 func (m *MCPServerTools) handleExportHAR(ctx context.Context, request mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 	args := requestArgs(request)
-	outputPath := args["output_path"].(string)
+	outputPath, _ := args["output_path"].(string)
+	filters := requestFiltersFromArgsFromObject(args["filters"])
 
-	// Implementar exportación HAR
-	return mcp.NewToolResultText(fmt.Sprintf("📁 Traffic exported to: %s", outputPath)), nil
+	count, err := m.proxy.storage.ExportHAR(outputPath, filters)
+	if err != nil {
+		return nil, err
+	}
+
+	return mcp.NewToolResultText(fmt.Sprintf("📁 Exported %d requests to: %s", count, outputPath)), nil
+}
+
+func interceptFiltersFromArgs(args map[string]any) []InterceptFilter {
+	filters := []InterceptFilter{}
+	filtersData, ok := args["filters"].(map[string]any)
+	if !ok || len(filtersData) == 0 {
+		return filters
+	}
+
+	filter := InterceptFilter{}
+	if host, ok := filtersData["host_pattern"].(string); ok {
+		filter.HostPattern = host
+	}
+	if path, ok := filtersData["path_pattern"].(string); ok {
+		filter.PathPattern = path
+	}
+	if method, ok := filtersData["method_pattern"].(string); ok {
+		filter.MethodPattern = method
+	}
+	if status, ok := numericArg(filtersData["status_code"]); ok && status > 0 {
+		filter.StatusCode = int(status)
+	}
+	filters = append(filters, filter)
+	return filters
+}
+
+func requestFiltersFromArgs(args map[string]any, defaultLimit int) RequestFilters {
+	filters := RequestFilters{Limit: defaultLimit}
+	if host, ok := args["host"].(string); ok {
+		filters.Host = host
+	}
+	if path, ok := args["path"].(string); ok {
+		filters.Path = path
+	}
+	if method, ok := args["method"].(string); ok {
+		filters.Method = method
+	}
+	if status, ok := numericArg(args["status_code"]); ok {
+		filters.StatusCode = int(status)
+	}
+	if limit, ok := numericArg(args["limit"]); ok && int(limit) > 0 {
+		filters.Limit = int(limit)
+	}
+	if interceptedOnly, ok := args["intercepted_only"].(bool); ok {
+		filters.InterceptedOnly = interceptedOnly
+	}
+	if containsBody, ok := args["contains_body"].(bool); ok {
+		filters.ContainsBody = &containsBody
+	}
+	if since, ok := parseTimeArg(args["since"]); ok {
+		filters.Since = &since
+	}
+	return filters
+}
+
+func requestFiltersFromArgsFromObject(value any) RequestFilters {
+	filters := RequestFilters{}
+	args, ok := value.(map[string]any)
+	if !ok || len(args) == 0 {
+		return filters
+	}
+	return requestFiltersFromArgs(args, 0)
+}
+
+func numericArg(value any) (float64, bool) {
+	switch typed := value.(type) {
+	case float64:
+		return typed, true
+	case float32:
+		return float64(typed), true
+	case int:
+		return float64(typed), true
+	case int32:
+		return float64(typed), true
+	case int64:
+		return float64(typed), true
+	default:
+		return 0, false
+	}
+}
+
+func parseTimeArg(value any) (time.Time, bool) {
+	valueString, ok := value.(string)
+	if !ok {
+		return time.Time{}, false
+	}
+	valueString = strings.TrimSpace(valueString)
+	if valueString == "" {
+		return time.Time{}, false
+	}
+	if parsed, err := time.Parse(time.RFC3339Nano, valueString); err == nil {
+		return parsed, true
+	}
+	if parsed, err := time.Parse(time.RFC3339, valueString); err == nil {
+		return parsed, true
+	}
+	return time.Time{}, false
+}
+
+func shortID(id string) string {
+	id = strings.TrimSpace(id)
+	if len(id) <= 8 {
+		return id
+	}
+	return id[:8]
 }

@@ -104,6 +104,46 @@ if (Test-Path $cmdsSrc) {
 }
 Write-Success "Installed $count agents/commands to $OpenCodeDir"
 
+# Build Proxy Server
+Write-Step "Building AuditForge Proxy Server..."
+$proxyExe = Join-Path $ProxyInstallDir "auditforge-proxy.exe"
+$proxyBuilt = $false
+$goCommand = Get-Command go -ErrorAction SilentlyContinue
+
+if ($goCommand) {
+    Write-Info "Go version:"
+    & $goCommand.Source version | ForEach-Object { Write-Host "  $_" }
+
+    Ensure-Dir $ProxyInstallDir
+    Push-Location (Join-Path $ProjectRoot "cmd\proxy-server")
+    try {
+        & $goCommand.Source build -o $proxyExe .
+        if ($LASTEXITCODE -eq 0) {
+            $proxyBuilt = $true
+            Write-Success "Proxy built: $proxyExe"
+
+            $startScriptPath = Join-Path $ProxyInstallDir "start-proxy.bat"
+            @"
+@echo off
+echo Starting AuditForge Proxy Server...
+echo Proxy: http://localhost:8080
+echo.
+"%~dp0auditforge-proxy.exe"
+"@ | Set-Content -Path $startScriptPath -Encoding ASCII
+            Write-Success "Start script created: start-proxy.bat"
+        } else {
+            Write-Error "Failed to build proxy server"
+            Write-Info "You may need to install a C compiler for SQLite3 support"
+            Write-Info "Or download pre-built binaries from releases"
+        }
+    } finally {
+        Pop-Location
+    }
+} else {
+    Write-Warning "Go not found. Proxy server will not be built."
+    Write-Warning "Install Go from https://golang.org/dl/ and re-run this script."
+}
+
 # Install MCP Configuration
 Write-Step "Installing MCP configuration..."
 Ensure-Dir $OpenCodeDir
@@ -190,5 +230,11 @@ Write-Host "    Commands: $CommandsDir"
 Write-Host "    MCP:      $McpDir"
 Write-Host "    Proxy:    $ProxyInstallDir"
 Write-Host ""
-Write-Host "  Note: Proxy server not built (Go not available)." -ForegroundColor Yellow
+if ($proxyBuilt) {
+    Write-Host "  Note: Proxy server built successfully." -ForegroundColor Green
+} elseif ($goCommand) {
+    Write-Host "  Note: Proxy server not built; MCP will fall back to `go run` when launched." -ForegroundColor Yellow
+} else {
+    Write-Host "  Note: Proxy server not built (Go not available)." -ForegroundColor Yellow
+}
 Write-Host "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━" -ForegroundColor Cyan

@@ -3,7 +3,7 @@
 **Categoría:** web, api, evidence
 **Metodología base:** OWASP WSTG-SESS, WSTG-AUTHN, manual testing methodology
 **Cuándo activar:** cuando se necesita persistir tráfico autenticado para reproducción offline, auditoría de compliance, o correlación con hallazgos
-**MCP opcional:** `chrome-devtools` para captura nativa; herramientas externas (mitmproxy, Burp Suite) para captura completa de tráfico
+**MCP requerido para captura completa:** `auditforge-proxy`; `chrome-devtools` como complemento para captura browser-native
 **Herramientas externas mencionadas:** mitmproxy, Burp Suite Professional
 
 ---
