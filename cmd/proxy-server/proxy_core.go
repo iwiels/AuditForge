@@ -57,6 +57,10 @@ type InterceptedRequest struct {
 // ProxyServer es el servidor proxy MITM
 type ProxyServer struct {
 	addr           string
+	scope          *ScopeEngine
+	sr             *SearchReplaceEngine
+	ws             *WebSocketEngine
+	session        *SessionEngine
 	caCert         tls.Certificate
 	caLeaf         *x509.Certificate
 	leafKey        crypto.Signer
@@ -145,7 +149,7 @@ func NewProxyServer(addr string, caCertPath, caKeyPath, dbPath string) (*ProxySe
 		return nil, fmt.Errorf("failed to initialize storage: %w", err)
 	}
 
-	return &ProxyServer{
+	ps := &ProxyServer{
 		addr:           addr,
 		caCert:         cert,
 		caLeaf:         caLeaf,
@@ -155,7 +159,12 @@ func NewProxyServer(addr string, caCertPath, caKeyPath, dbPath string) (*ProxySe
 		interceptedReq: make(map[string]*InterceptedRequest),
 		certCache:      make(map[string]*tls.Certificate),
 		logger:         log.New(os.Stderr, "[PROXY] ", log.LstdFlags),
-	}, nil
+	}
+	ps.scope = NewScopeEngine(ps)
+	ps.sr = NewSearchReplaceEngine(ps)
+	ps.ws = NewWebSocketEngine(ps)
+	ps.session = NewSessionEngine(ps)
+	return ps, nil
 }
 
 // Start inicia el servidor proxy
@@ -380,6 +389,7 @@ func (p *ProxyServer) handleHTTPS(clientConn net.Conn, reader *bufio.Reader, req
 
 	wrappedConn := newBufferedConn(clientConn, reader)
 	tlsConn := tls.Server(wrappedConn, &tls.Config{
+		NextProtos: []string{"h2", "http/1.1"},
 		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 			serverName := strings.TrimSpace(hello.ServerName)
 			if serverName == "" {
@@ -400,6 +410,13 @@ func (p *ProxyServer) handleHTTPS(clientConn net.Conn, reader *bufio.Reader, req
 	}
 	defer tlsConn.Close()
 
+	// Check if HTTP/2 was negotiated via ALPN
+	if tlsConn.ConnectionState().NegotiatedProtocol == "h2" {
+		p.logger.Printf("[HTTP/2] handling connection to %s via HTTP/2 MITM", connectHost)
+		p.handleHTTP2(tlsConn, connectHost)
+		return
+	}
+
 	serverConn, err := p.dialUpstreamTLS(connectHost)
 	if err != nil {
 		p.logger.Printf("upstream TLS dial failed for %s: %v", connectHost, err)
@@ -419,6 +436,24 @@ func (p *ProxyServer) proxyHTTPSRequest(clientConn, serverConn net.Conn) {
 			return
 		}
 
+		// WebSocket upgrade detection inside TLS tunnel
+		if IsWebSocketUpgrade(req) {
+			req.RequestURI = ""
+			host := req.Host
+			if !strings.Contains(host, ":") {
+				host += ":80"
+			}
+			p.handleWebSocket(clientConn, req, host)
+			return
+		}
+
+		// Scope check
+		if !p.scope.IsInScope(req.Host, req.URL.Path) {
+			p.scope.Hit(req.Host, req.URL.Path)
+			p.forwardRequest(nil, req, serverConn, clientConn)
+			continue
+		}
+
 		reqResp := p.createRequestResponse(req)
 
 		// Verificar si debe interceptarse
@@ -432,8 +467,6 @@ func (p *ProxyServer) proxyHTTPSRequest(clientConn, serverConn net.Conn) {
 
 // handleHTTP maneja requests HTTP
 func (p *ProxyServer) handleHTTP(clientConn net.Conn, req *http.Request) {
-	reqResp := p.createRequestResponse(req)
-
 	host := req.Host
 	if host == "" {
 		p.sendErrorResponse(clientConn, http.StatusBadRequest, "Missing Host header")
@@ -442,6 +475,28 @@ func (p *ProxyServer) handleHTTP(clientConn net.Conn, req *http.Request) {
 	if !strings.Contains(host, ":") {
 		host += ":80"
 	}
+
+	// WebSocket upgrade detection
+	if IsWebSocketUpgrade(req) {
+		req.RequestURI = ""
+		p.handleWebSocket(clientConn, req, host)
+		return
+	}
+
+	// Scope check: if rules exist and request is out of scope, forward without capture
+	if !p.scope.IsInScope(req.Host, req.URL.Path) {
+		p.scope.Hit(req.Host, req.URL.Path)
+		serverConn, err := p.dialUpstreamHTTP(host)
+		if err != nil {
+			p.logger.Printf("upstream HTTP dial failed for %s: %v", host, err)
+			return
+		}
+		defer serverConn.Close()
+		p.forwardRequest(nil, req, serverConn, clientConn)
+		return
+	}
+
+	reqResp := p.createRequestResponse(req)
 
 	serverConn, err := p.dialUpstreamHTTP(host)
 	if err != nil {
@@ -533,14 +588,46 @@ func (p *ProxyServer) handleInterceptedRequest(reqResp *RequestResponse, req *ht
 }
 
 // forwardRequest envía el request al servidor y retorna la respuesta
+// reqResp can be nil (e.g., for out-of-scope forwarding)
 func (p *ProxyServer) forwardRequest(reqResp *RequestResponse, req *http.Request, serverConn net.Conn, clientConn net.Conn) {
 	start := time.Now()
 
 	// Eliminar encabezados hop-by-hop antes de reenviar
 	removeHopHeaders(req.Header)
 
+	// Apply Search/Replace rules to request
+	if reqResp != nil {
+		newHeaders, newBody, newPath := p.sr.ApplyRequest(reqResp.RequestHeaders, reqResp.RequestBody, req.Host, req.URL.Path)
+		if newPath != req.URL.Path {
+			req.URL.Path = newPath
+			req.RequestURI = newPath
+		}
+		if string(newBody) != string(reqResp.RequestBody) {
+			req.Body = io.NopCloser(bytes.NewReader(newBody))
+			req.ContentLength = int64(len(newBody))
+		}
+		for k, v := range newHeaders {
+			if v != req.Header.Get(k) {
+				req.Header.Set(k, v)
+			}
+		}
+	}
+
+	// Auto-inject cookies from session jar
+	cookieHeader := p.session.BuildCookieHeader(req.Host, req.URL.Path)
+	if cookieHeader != "" {
+		if existing := req.Header.Get("Cookie"); existing != "" {
+			req.Header.Set("Cookie", existing+"; "+cookieHeader)
+		} else {
+			req.Header.Set("Cookie", cookieHeader)
+		}
+	}
+
 	// Enviar request al servidor
 	if err := req.Write(serverConn); err != nil {
+		if reqResp != nil {
+			reqResp.ResponseStatus = 502
+		}
 		p.sendErrorResponse(clientConn, 502, "Bad Gateway")
 		return
 	}
@@ -549,6 +636,9 @@ func (p *ProxyServer) forwardRequest(reqResp *RequestResponse, req *http.Request
 	respReader := bufio.NewReader(serverConn)
 	resp, err := http.ReadResponse(respReader, req)
 	if err != nil {
+		if reqResp != nil {
+			reqResp.ResponseStatus = 502
+		}
 		p.sendErrorResponse(clientConn, 502, "Bad Gateway")
 		return
 	}
@@ -557,8 +647,38 @@ func (p *ProxyServer) forwardRequest(reqResp *RequestResponse, req *http.Request
 	// Eliminar encabezados hop-by-hop de la respuesta antes de enviar al cliente
 	removeHopHeaders(resp.Header)
 
-	// Capturar respuesta
+	// Enviar respuesta al cliente inmediatamente (no esperar a guardar)
 	body, _ := io.ReadAll(resp.Body)
+
+	// Apply Search/Replace rules to response headers and body
+	respHeaders := make(map[string]string)
+	for name, values := range resp.Header {
+		respHeaders[name] = strings.Join(values, ", ")
+	}
+	modifiedRespHeaders, modifiedBody := p.sr.ApplyResponse(respHeaders, body, req.Host)
+	for k, v := range modifiedRespHeaders {
+		if v != resp.Header.Get(k) {
+			resp.Header.Set(k, v)
+		}
+	}
+
+	// Extract cookies from response into session jar
+	p.session.ExtractAndStoreCookies(req.Host, modifiedRespHeaders)
+
+	// Run token extractors against response
+	p.session.ExtractFromResponse(modifiedRespHeaders, modifiedBody)
+
+	resp.Body = io.NopCloser(bytes.NewReader(modifiedBody))
+	if err := resp.Write(clientConn); err != nil {
+		p.logger.Printf("failed to write response to client: %v", err)
+		return
+	}
+
+	// Si hay reqResp, guardar en storage
+	if reqResp == nil {
+		return
+	}
+
 	reqResp.ResponseStatus = resp.StatusCode
 	reqResp.ResponseBody = body
 	reqResp.Duration = time.Since(start)
@@ -571,20 +691,114 @@ func (p *ProxyServer) forwardRequest(reqResp *RequestResponse, req *http.Request
 		}
 	}
 
-	respHeaders := make(map[string]string)
-	for name, values := range resp.Header {
-		respHeaders[name] = strings.Join(values, ", ")
-	}
-	reqResp.ResponseHeaders = respHeaders
+	reqResp.ResponseHeaders = modifiedRespHeaders
 
-	// Guardar en storage
 	if err := p.storage.SaveRequest(reqResp); err != nil {
 		p.logger.Printf("failed to save request: %v", err)
 	}
+}
 
-	// Enviar respuesta al cliente
-	resp.Body = io.NopCloser(bytes.NewReader(body))
-	resp.Write(clientConn)
+// handleWebSocket proxies a WebSocket connection, capturing frames bidirectionally.
+func (p *ProxyServer) handleWebSocket(clientConn net.Conn, req *http.Request, host string) {
+	serverConn, err := p.dialUpstreamHTTP(host)
+	if err != nil {
+		p.logger.Printf("WS upstream dial failed: %v", err)
+		return
+	}
+	defer serverConn.Close()
+
+	// Forward upgrade request to server
+	if err := req.Write(serverConn); err != nil {
+		p.logger.Printf("WS failed to send upgrade: %v", err)
+		return
+	}
+
+	// Read 101 response from server
+	respReader := bufio.NewReader(serverConn)
+	resp, err := http.ReadResponse(respReader, req)
+	if err != nil {
+		p.logger.Printf("WS failed to read upgrade response: %v", err)
+		return
+	}
+	if resp.StatusCode != http.StatusSwitchingProtocols {
+		p.logger.Printf("WS expected 101, got %d", resp.StatusCode)
+		return
+	}
+
+	// Send 101 to client
+	if err := resp.Write(clientConn); err != nil {
+		p.logger.Printf("WS failed to send 101 to client: %v", err)
+		return
+	}
+
+	// Record the upgrade request/response
+	wsReqResp := p.createRequestResponse(req)
+	body, _ := io.ReadAll(resp.Body)
+	wsReqResp.ResponseStatus = resp.StatusCode
+	wsReqResp.ResponseBody = body
+	respHeaders := make(map[string]string)
+	for k, vals := range resp.Header {
+		respHeaders[k] = strings.Join(vals, ", ")
+	}
+	wsReqResp.ResponseHeaders = respHeaders
+	p.storage.SaveRequest(wsReqResp)
+
+	// Bidirectional frame relay
+	clientReader := bufio.NewReader(clientConn)
+	serverReader := bufio.NewReader(serverConn)
+
+	clientDone := make(chan struct{}, 1)
+	serverDone := make(chan struct{}, 1)
+
+	// Client → Server (frames are masked, need unmasking)
+	go func() {
+		defer func() { clientDone <- struct{}{} }()
+		for {
+			opcode, payload, masked, err := ReadWSFrame(clientReader)
+			if err != nil {
+				return
+			}
+			// Record
+			p.ws.RecordFrame(wsReqResp.ID, WSFrameSent, opcode, payload, masked)
+
+			// Forward to server (server expects unmasked frames, but we need to remove masking before forwarding)
+			if err := WriteWSFrame(serverConn, opcode, payload); err != nil {
+				return
+			}
+			if opcode == WSOpClose {
+				return
+			}
+		}
+	}()
+
+	// Server → Client (frames are unmasked)
+	go func() {
+		defer func() { serverDone <- struct{}{} }()
+		for {
+			opcode, payload, masked, err := ReadWSFrame(serverReader)
+			if err != nil {
+				return
+			}
+			p.ws.RecordFrame(wsReqResp.ID, WSFrameReceived, opcode, payload, masked)
+
+			if err := WriteWSFrame(clientConn, opcode, payload); err != nil {
+				return
+			}
+			if opcode == WSOpClose {
+				return
+			}
+		}
+	}()
+
+	// Wait for either side to finish
+	select {
+	case <-clientDone:
+	case <-serverDone:
+	}
+
+	// Send close to the other side (best effort)
+	WriteWSFrame(serverConn, WSOpClose, []byte{})
+	WriteWSFrame(clientConn, WSOpClose, []byte{})
 }
 
 // forwardModifiedRequest envía un request modificado
