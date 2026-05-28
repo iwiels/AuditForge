@@ -1,16 +1,89 @@
 name: Bug report
-description: Report a defect in audit, sync, install, or MCP behavior
+description: Report a defect in audit, sync, install, MCP or proxy behavior
 title: "bug: "
+labels: ["bug", "triage"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for filing a bug! Please fill in as much of the form as you can.
+        For suspected **security vulnerabilities**, see [SECURITY.md](../SECURITY.md) instead.
   - type: textarea
     id: summary
     attributes:
       label: Summary
+      description: One sentence describing the bug.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - orchestrator / TUI / CLI
+        - sync / injection
+        - memory / Engram
+        - MCP server (orchestrator)
+        - MCP proxy server (auditforge-proxy)
+        - install scripts
+        - docs
+        - other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version (or commit SHA)
+      placeholder: "v2.0.0 or 3421501"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Linux
+        - macOS
+        - Windows
+        - WSL
+        - Docker
+    validations:
+      required: true
+  - type: input
+    id: ai-client
+    attributes:
+      label: AI client
+      placeholder: "OpenCode / Claude Code / Cursor / Gemini / N/A"
   - type: textarea
     id: steps
     attributes:
       label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / output
+      description: Paste relevant logs. Use code fences. Redact targets/secrets.
+      render: shell
   - type: textarea
     id: impact
     attributes:
       label: Security or operator impact
+      description: Does this bug affect authorization, scope, evidence integrity, or proxy MITM behavior?

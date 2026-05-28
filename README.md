@@ -1,21 +1,75 @@
-# AuditForge — AI-Powered Security Audit Orchestrator
+<div align="center">
 
-[![Go Version](https://img.shields.io/badge/go-1.25.0-blue.svg)](https://golang.org)
-[![Platform](https://img.shields.io/badge/Platform-OpenCode--first-green.svg)](https://opencode.com)
-[![License](https://img.shields.io/badge/License-MIT-brightgreen.svg)](LICENSE)
+# 🔨 AuditForge
 
-> **Forge your security audits with precision.** AuditForge is the AI-powered orchestrator that transforms OpenCode into a methodological security audit platform — not another tool launcher, but a **Methodological Brain** for authorized defensive audits.
+### **The first Burp Suite designed for AI agents.**
+
+A native HTTP/HTTPS MITM proxy your **Claude**, **Cursor**, or **OpenCode** can drive in plain English —
+with methodology, evidence, and authorization baked in.
+
+[![CI](https://github.com/iwiels/AuditForge/actions/workflows/ci.yml/badge.svg)](https://github.com/iwiels/AuditForge/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/iwiels/AuditForge?include_prereleases&sort=semver)](https://github.com/iwiels/AuditForge/releases)
+[![Go Report Card](https://goreportcard.com/badge/github.com/iwiels/AuditForge)](https://goreportcard.com/report/github.com/iwiels/AuditForge)
+[![Go Reference](https://pkg.go.dev/badge/github.com/iwiels/AuditForge.svg)](https://pkg.go.dev/github.com/iwiels/AuditForge)
+[![License: MIT](https://img.shields.io/github/license/iwiels/AuditForge)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/iwiels/AuditForge?style=social)](https://github.com/iwiels/AuditForge/stargazers)
+
+[**Quick Start**](#-quick-start) · [**Why AuditForge?**](#-why-auditforge) · [**Architecture**](docs/architecture.md) · [**Skills**](#-capabilities-skills--tools) · [**Roadmap**](docs/ROADMAP-GENTLE-AI.md)
+
+</div>
 
 ---
 
-## Philosophy: Methodology > Automation
+## 🎬 See it in action
 
-AuditForge elevates AI-assisted cybersecurity practice. We don't automate chaos; we orchestrate technical discipline under four unwavering pillars:
+> _Demo GIFs go here. Suggested clips:_
+> 1. `auditforge` TUI dashboard with a live run.
+> 2. The MCP proxy intercepting a request, then an AI agent calling `proxy.request.modify` from chat.
+> 3. The final security report rendered.
 
-1. **Methodology-First**: Aligned with OWASP, PTES and OSSTMM. Nothing executes without a methodological "why."
-2. **Authorization-First**: Engagement requires explicit scope and authorization before allowing active actions.
-3. **Evidence-First**: Every finding is backed by observable, verifiable evidence — eliminating model hallucinations.
-4. **Defensive-by-Default**: Prioritizes reconnaissance, design analysis and remediation over destructive exploitation.
+```text
+You: "Audit the auth endpoints of demo.target.com — passive recon only."
+Claude: → memory.search("demo.target.com")
+        → proxy.scope.include({ host: "demo.target.com", path: "/api/auth/*" })
+        → proxy.intercept.enable({ ...scope })
+        → /scout demo.target.com
+        → security-scout writes 4 observations to shared memory
+        → security-web picks up needs_followup_by signals
+        → security-report synthesizes 2 findings (1 HIGH: IDOR, 1 MED: token leak)
+        → SARIF report ready at ./reports/demo-2026-05-28.sarif
+```
+
+---
+
+## 🚀 Why AuditForge?
+
+| | **AuditForge** | Burp Suite Pro | OWASP ZAP | Caido |
+|---|:---:|:---:|:---:|:---:|
+| HTTP/HTTPS MITM proxy | ✅ | ✅ | ✅ | ✅ |
+| HTTP/2 + WebSocket interception | ✅ | ✅ | ⚠️ | ✅ |
+| Repeater / Intruder / Scope / Macros | ✅ | ✅ | ✅ | ⚠️ |
+| **Driven by AI agents over MCP** | ✅ | ❌ | ❌ | ❌ |
+| **Plain-language scope ("audit `/login`")** | ✅ | ❌ | ❌ | ❌ |
+| **OWASP WSTG / PTES methodology engine** | ✅ | ❌ | ⚠️ | ❌ |
+| **Cross-session memory (Engram)** | ✅ | ❌ | ❌ | ❌ |
+| **6-agent specialized team** | ✅ | ❌ | ❌ | ❌ |
+| Free & open source | ✅ MIT | ❌ | ✅ Apache-2 | ⚠️ (free tier) |
+| Native binary, no JVM | ✅ Go | ❌ | ❌ | ✅ Rust |
+| Works in your IDE (Claude / Cursor / OpenCode) | ✅ | ❌ | ❌ | ❌ |
+
+AuditForge is **not yet another proxy**. It's the first one engineered as a **first-class tool for LLM agents** —
+methodology-aware, evidence-driven, authorization-gated.
+
+---
+
+## 🧭 Philosophy: Methodology > Automation
+
+We don't automate chaos; we orchestrate technical discipline under four unwavering pillars:
+
+1. **Methodology-First** — Aligned with OWASP WSTG, PTES and OSSTMM. Nothing executes without a methodological "why."
+2. **Authorization-First** — Engagement requires explicit scope and authorization before allowing active actions.
+3. **Evidence-First** — Every finding is backed by observable, verifiable evidence — eliminating model hallucinations.
+4. **Defensive-by-Default** — Prioritizes reconnaissance, design analysis and remediation over destructive exploitation.
 
 ---
 
@@ -162,11 +216,12 @@ chrome-devtools_take_screenshot({ fullPage: true })
 
 ```bash
 # Linux/macOS
-curl -sL https://raw.githubusercontent.com/victo/auditforge/main/install.sh | bash
+curl -sL https://raw.githubusercontent.com/iwiels/AuditForge/main/install.sh | bash
 
-# Or download from releases
-curl -fsSL https://github.com/victo/auditforge/releases/latest/download/auditforge -o ~/bin/auditforge
-chmod +x ~/bin/auditforge
+# Or download from releases (replace VERSION with the tag, e.g. v2.0.0)
+curl -fsSL https://github.com/iwiels/AuditForge/releases/latest/download/auditforge_VERSION_linux_amd64.tar.gz \
+  | tar -xz -C ~/.local/bin auditforge
+chmod +x ~/.local/bin/auditforge
 ```
 
 ### 2. Install Assets (Skills, Agents, MCP Config, Proxy Server)
@@ -300,6 +355,37 @@ Want to improve AuditForge? Read our [**CONTRIBUTING.md**](CONTRIBUTING.md).
 
 **Golden rule**: Methodology first, code second. We don't integrate tools that don't provide reproducible evidence.
 
+Looking for ideas? Open issues labeled [`good first issue`](https://github.com/iwiels/AuditForge/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
+or [`help wanted`](https://github.com/iwiels/AuditForge/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22).
+
 ---
 
+## ⭐ Star History
+
+<a href="https://www.star-history.com/#iwiels/AuditForge&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=iwiels/AuditForge&type=Date&theme=dark" />
+    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=iwiels/AuditForge&type=Date" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=iwiels/AuditForge&type=Date" />
+  </picture>
+</a>
+
+---
+
+## 🙏 Acknowledgements
+
+AuditForge stands on the shoulders of giants: the OWASP community, the MCP specification authors at Anthropic,
+and every open-source security researcher who shares their methodology so others can learn.
+
+If AuditForge saved you a few hours on your next audit, **please consider giving it a star** — it's the cheapest
+way to support the project and helps other operators discover it.
+
+---
+
+<div align="center">
+
 *AuditForge — Forging the standard of AI-assisted security auditing.*
+
+**Topics:** `mcp` · `claude-code` · `opencode` · `cursor` · `security-audit` · `mitm-proxy` · `burp-suite-alternative` · `ai-security` · `pentesting` · `owasp` · `go`
+
+</div>

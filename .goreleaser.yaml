@@ -1,8 +1,15 @@
-project_name: orquestador-auditor
+project_name: auditforge
 
 builds:
   - main: ./cmd/orquestador-auditor
-    binary: orquestador-auditor
+    binary: auditforge
+    env:
+      - CGO_ENABLED=0
+    ldflags:
+      - -s -w
+      - -X main.version={{ .Version }}
+      - -X main.commit={{ .Commit }}
+      - -X main.date={{ .Date }}
     goos:
       - linux
       - darwin
@@ -23,5 +30,14 @@ checksum:
 
 release:
   github:
-    owner: victo
-    name: orquestador_auditor
+    owner: iwiels
+    name: AuditForge
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+      - '^ci:'
+      - 'Merge pull request'

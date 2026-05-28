@@ -26,7 +26,7 @@ type Release struct {
 
 func New(repo string) Updater {
 	if strings.TrimSpace(repo) == "" {
-		repo = "victo/orquestador_auditor"
+		repo = "iwiels/AuditForge"
 	}
 	return Updater{Repo: repo, Client: http.DefaultClient}
 }
@@ -60,9 +60,9 @@ func (u Updater) AssetName(version string) (string, error) {
 	version = strings.TrimPrefix(version, "v")
 	switch goos {
 	case "windows":
-		return fmt.Sprintf("orquestador-auditor_%s_%s_%s.zip", version, goos, goarch), nil
+		return fmt.Sprintf("auditforge_%s_%s_%s.zip", version, goos, goarch), nil
 	case "linux", "darwin":
-		return fmt.Sprintf("orquestador-auditor_%s_%s_%s.tar.gz", version, goos, goarch), nil
+		return fmt.Sprintf("auditforge_%s_%s_%s.tar.gz", version, goos, goarch), nil
 	default:
 		return "", fmt.Errorf("unsupported platform %s/%s", goos, goarch)
 	}
@@ -120,7 +120,7 @@ func extractBinary(archive []byte) ([]byte, error) {
 			return nil, err
 		}
 		for _, file := range reader.File {
-			if strings.EqualFold(filepath.Base(file.Name), "orquestador-auditor.exe") {
+			if strings.EqualFold(filepath.Base(file.Name), "auditforge.exe") {
 				rc, err := file.Open()
 				if err != nil {
 					return nil, err
@@ -145,7 +145,7 @@ func extractBinary(archive []byte) ([]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		if filepath.Base(header.Name) == "orquestador-auditor" {
+		if filepath.Base(header.Name) == "auditforge" {
 			return io.ReadAll(tr)
 		}
 	}

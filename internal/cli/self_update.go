@@ -13,7 +13,7 @@ func runSelfUpdate(args []string) error {
 	var repo string
 	var version string
 	var check bool
-	fs.StringVar(&repo, "repo", "victo/orquestador_auditor", "GitHub repo slug")
+	fs.StringVar(&repo, "repo", "iwiels/AuditForge", "GitHub repo slug")
 	fs.StringVar(&version, "version", "latest", "Release tag to install, or latest")
 	fs.BoolVar(&check, "check", false, "Only print the latest available version")
 	if err := fs.Parse(args); err != nil {

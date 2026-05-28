@@ -6,7 +6,7 @@ This project is evolving quickly. Until formal release channels stabilize, pleas
 
 ## Reporting a Vulnerability
 
-Please **do not open a public issue** for suspected vulnerabilities in Orquestador Auditor.
+Please **do not open a public issue** for suspected vulnerabilities in AuditForge.
 
 Instead, report privately with:
 

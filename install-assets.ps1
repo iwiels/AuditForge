@@ -173,7 +173,7 @@ if (-not ($settings.ContainsKey("mcp"))) {
 
 $settings["mcp"]["security-audit"] = @{
     type    = "local"
-    command = @((Join-Path (Join-Path $env:USERPROFILE ".orquestador-auditor\\bin") "orquestador-auditor.exe"), "--mcp")
+    command = @((Join-Path (Join-Path $env:USERPROFILE ".auditforge\bin") "auditforge.exe"), "--mcp")
     enabled = $true
     disabled = $false
 }

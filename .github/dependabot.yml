@@ -15,3 +15,12 @@ updates:
     labels:
       - "dependencies"
       - "go"
+
+  - package-ecosystem: "gomod"
+    directory: "/cmd/proxy-server"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "dependencies"
+      - "go"
+      - "proxy-server"

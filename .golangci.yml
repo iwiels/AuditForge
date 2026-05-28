@@ -1,0 +1,49 @@
+# golangci-lint config for AuditForge.
+# Keep this opinionated but realistic — security-first project, but contributors
+# shouldn't drown in style nits on day one.
+
+run:
+  timeout: 5m
+  tests: true
+
+linters:
+  disable-all: true
+  enable:
+    - errcheck       # unchecked errors
+    - govet          # vet
+    - ineffassign    # unused assignments
+    - staticcheck    # static analysis
+    - unused         # unused code
+    - gofmt          # canonical formatting
+    - goimports      # canonical imports
+    - misspell       # typos
+    - revive         # idiomatic Go
+    - bodyclose      # HTTP response body closed
+    - gosec          # security
+    - gocritic       # opinionated suggestions
+    - unconvert      # redundant conversions
+    - whitespace
+
+linters-settings:
+  revive:
+    severity: warning
+    rules:
+      - name: var-naming
+      - name: package-comments
+        disabled: true
+  gosec:
+    excludes:
+      - G104  # already covered by errcheck
+
+issues:
+  exclude-rules:
+    - path: _test\.go
+      linters:
+        - errcheck
+        - gosec
+    - path: cmd/proxy-server/
+      linters:
+        - gosec
+      text: "G402"   # MITM proxy intentionally relaxes TLS verification
+  max-issues-per-linter: 0
+  max-same-issues: 0
