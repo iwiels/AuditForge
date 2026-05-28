@@ -30,7 +30,7 @@ type SearchReplaceRule struct {
 	Scope        RuleScope     `json:"scope"`
 	MatchType    RuleMatchType `json:"match_type"`
 	MatchName    string        `json:"match_name"`    // header name if MatchType=header
-	MatchPattern string       `json:"match_pattern"` // regex pattern to match
+	MatchPattern string        `json:"match_pattern"` // regex pattern to match
 	ReplaceWith  string        `json:"replace_with"`
 	HostPattern  string        `json:"host_pattern"` // optional host filter (glob)
 	Enabled      bool          `json:"enabled"`

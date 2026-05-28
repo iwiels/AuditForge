@@ -21,10 +21,10 @@ var securityToolSet = []string{
 
 // ToolLocation describes where a security tool is available.
 type ToolLocation struct {
-	Name        string // tool name
-	Available   bool   // is the tool available?
+	Name         string // tool name
+	Available    bool   // is the tool available?
 	ExecutionCmd string // how to execute it (e.g., "wsl nmap" or just "nmap")
-	Location    string // "wsl", "native", or "not-found"
+	Location     string // "wsl", "native", or "not-found"
 }
 
 func RequiredSecurityTools() []string {

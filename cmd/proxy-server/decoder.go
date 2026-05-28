@@ -29,10 +29,10 @@ const (
 
 // TransformResult holds the result of a transformation.
 type TransformResult struct {
-	Action  TransformAction `json:"action"`
-	Input   string          `json:"input"`
-	Output  string          `json:"output"`
-	Error   string          `json:"error,omitempty"`
+	Action TransformAction `json:"action"`
+	Input  string          `json:"input"`
+	Output string          `json:"output"`
+	Error  string          `json:"error,omitempty"`
 }
 
 func min(a, b int) int {

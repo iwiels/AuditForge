@@ -16,17 +16,17 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
       - name: golangci-lint (root module)
         uses: golangci/golangci-lint-action@v6
         with:
-          version: latest
+          version: v1.62.2
           args: --timeout=5m
       - name: golangci-lint (proxy-server module)
         uses: golangci/golangci-lint-action@v6
         with:
-          version: latest
+          version: v1.62.2
           working-directory: cmd/proxy-server
           args: --timeout=5m
 
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
 
       - name: Test root module (race + coverage)
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
-          go-version-file: go.mod
+          go-version: stable
           cache: true
       - name: Build auditforge
         run: go build -v -o auditforge ./cmd/orquestador-auditor

@@ -34,16 +34,16 @@ Este archivo fue generado automáticamente por el orquestador. Indica **dónde**
 ### Cuando ejecutes herramientas:
 
 **Si la herramienta está en WSL:**
-Ejemplo: ` + "```bash\nwsl nmap -sV target.com\nwsl sqlmap -u \"http://target.com/page?id=1\"\nwsl katana -u http://target.com\n```" + `
+Ejemplo: `+"```bash\nwsl nmap -sV target.com\nwsl sqlmap -u \"http://target.com/page?id=1\"\nwsl katana -u http://target.com\n```"+`
 
 **Si la herramienta es nativa de Windows:**
-Ejemplo: ` + "```bash\nnmap -sV target.com\nsqlmap -u \"http://target.com/page?id=1\"\n```" + `
+Ejemplo: `+"```bash\nnmap -sV target.com\nsqlmap -u \"http://target.com/page?id=1\"\n```"+`
 
 ### Reglas Importantes
 
-1. **SIEMPRE** usa el prefijo ` + "`wsl`" + ` para herramientas marcadas como "en WSL"
+1. **SIEMPRE** usa el prefijo `+"`wsl`"+` para herramientas marcadas como "en WSL"
 2. **NO** intentes ejecutar herramientas marcadas como "no disponibles"
-3. **VERIFICA** que la herramienta existe antes de usarla: ` + "`wsl which nmap`" + ` o ` + "`where nmap`" + `
+3. **VERIFICA** que la herramienta existe antes de usarla: `+"`wsl which nmap`"+` o `+"`where nmap`"+`
 4. **REPORTA** en tus hallazgos qué herramienta usaste y su ubicación
 
 ---

@@ -35,7 +35,7 @@ func MergeJSONObjects(baseJSON, overlayJSON []byte) ([]byte, error) {
 		return nil, fmt.Errorf("unmarshal overlay json: %w", err)
 	}
 	merged := mergeObjects(base, overlay)
-	
+
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
@@ -43,7 +43,7 @@ func MergeJSONObjects(baseJSON, overlayJSON []byte) ([]byte, error) {
 	if err := enc.Encode(merged); err != nil {
 		return nil, err
 	}
-	
+
 	return append(buf.Bytes(), '\n'), nil
 }
 

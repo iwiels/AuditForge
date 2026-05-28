@@ -234,12 +234,12 @@ func EngramPreamble(store *Store, target string, campaign string) string {
 	}
 
 	cfg := EngramConfig{
-		Target:       target,
-		Campaign:     campaign,
-		MaxFindings:  8,
-		MaxNotes:     3,
-		IncludeRuns:  true,
-		MaxRuns:      2,
+		Target:      target,
+		Campaign:    campaign,
+		MaxFindings: 8,
+		MaxNotes:    3,
+		IncludeRuns: true,
+		MaxRuns:     2,
 	}
 
 	ctx := BuildEngram(store, cfg)

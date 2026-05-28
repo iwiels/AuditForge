@@ -14,8 +14,6 @@ func GetBinTargetDir() string {
 	return filepath.Join(home, ".orquestador-auditor", "bin")
 }
 
-
-
 type ToolStatus struct {
 	Name      string
 	Installed bool
@@ -53,7 +51,6 @@ func Detect(ctx context.Context) (DetectionResult, error) {
 	tools := DetectTools([]string{"git", "npm", "brew", "winget"})
 	return DetectionResult{Profile: profile, Tools: tools}, nil
 }
-
 
 func IsSupportedOS(goos string) bool {
 	return goos == "darwin" || goos == "linux" || goos == "windows"

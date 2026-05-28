@@ -30,9 +30,9 @@ type CookieEntry struct {
 type TokenExtractor struct {
 	ID           string `json:"id"`
 	Name         string `json:"name"`
-	Source       string `json:"source"`        // "header" or "body"
-	SourceName   string `json:"source_name"`   // header name or JSON path / regex
-	Pattern      string `json:"pattern"`       // regex for body extraction
+	Source       string `json:"source"`      // "header" or "body"
+	SourceName   string `json:"source_name"` // header name or JSON path / regex
+	Pattern      string `json:"pattern"`     // regex for body extraction
 	VariableName string `json:"variable_name"`
 }
 
@@ -519,16 +519,16 @@ func (s *SessionEngine) executeMacroStep(method, urlStr string, headers map[stri
 	}
 
 	result := &ReplayResult{
-		ID:                uuid.New().String(),
-		Timestamp:         time.Now(),
-		Method:            method,
-		URL:               urlStr,
-		RequestHeaders:    headers,
-		RequestBody:       body,
-		ResponseStatus:    resp.StatusCode,
-		ResponseHeaders:   respHeaders,
-		ResponseBody:      respBody,
-		Duration:          duration,
+		ID:              uuid.New().String(),
+		Timestamp:       time.Now(),
+		Method:          method,
+		URL:             urlStr,
+		RequestHeaders:  headers,
+		RequestBody:     body,
+		ResponseStatus:  resp.StatusCode,
+		ResponseHeaders: respHeaders,
+		ResponseBody:    respBody,
+		Duration:        duration,
 	}
 
 	return result, nil

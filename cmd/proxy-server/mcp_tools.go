@@ -14,13 +14,13 @@ import (
 
 // MCPServerTools expone los tools MCP para el proxy
 type MCPServerTools struct {
-	proxy      *ProxyServer
-	repeater   *Repeater
-	scope      *ScopeEngine
-	intruder   *Intruder
-	sr         *SearchReplaceEngine
-	ws         *WebSocketEngine
-	session    *SessionEngine
+	proxy    *ProxyServer
+	repeater *Repeater
+	scope    *ScopeEngine
+	intruder *Intruder
+	sr       *SearchReplaceEngine
+	ws       *WebSocketEngine
+	session  *SessionEngine
 }
 
 // NewMCPServerTools crea una nueva instancia

@@ -22,15 +22,15 @@ type ValidationCheck struct {
 
 // JudgmentResult is the overall validation outcome for a run.
 type JudgmentResult struct {
-	RunID         string            `json:"run_id"`
-	TotalChecks   int               `json:"total_checks"`
-	Passed        int               `json:"passed"`
-	Failed        int               `json:"failed"`
-	FailedChecks  []ValidationCheck `json:"failed_checks"`
-	QualityScore  float64           `json:"quality_score"` // 0-100
-	ReadyToReport bool              `json:"ready_to_report"`
-	Recommendations []string        `json:"recommendations,omitempty"`
-	ValidatedAt   time.Time         `json:"validated_at"`
+	RunID           string            `json:"run_id"`
+	TotalChecks     int               `json:"total_checks"`
+	Passed          int               `json:"passed"`
+	Failed          int               `json:"failed"`
+	FailedChecks    []ValidationCheck `json:"failed_checks"`
+	QualityScore    float64           `json:"quality_score"` // 0-100
+	ReadyToReport   bool              `json:"ready_to_report"`
+	Recommendations []string          `json:"recommendations,omitempty"`
+	ValidatedAt     time.Time         `json:"validated_at"`
 }
 
 // ValidateRun runs all quality checks against the correlated findings of a run.
@@ -245,11 +245,11 @@ func checkNoDuplicates(findings []Finding) []ValidationCheck {
 			dupCount++
 			parts := strings.Split(key, "|")
 			checks = append(checks, ValidationCheck{
-				ID:     fmt.Sprintf("no-duplicates-%d", dupCount),
-				Check:  "no_duplicates",
-				Passed: false,
+				ID:       fmt.Sprintf("no-duplicates-%d", dupCount),
+				Check:    "no_duplicates",
+				Passed:   false,
 				Severity: "low",
-				Detail: fmt.Sprintf("%d findings with same category/title: %q", count, parts[1]),
+				Detail:   fmt.Sprintf("%d findings with same category/title: %q", count, parts[1]),
 			})
 		}
 	}

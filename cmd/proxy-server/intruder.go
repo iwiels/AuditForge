@@ -38,18 +38,18 @@ type IntruderPosition struct {
 }
 
 type IntruderRun struct {
-	ID         string              `json:"id"`
-	RequestID  string              `json:"request_id"`
-	AttackType IntruderAttackType  `json:"attack_type"`
-	Positions  []IntruderPosition  `json:"positions"`
-	Wordlist   []string            `json:"-"`
-	Status     string              `json:"status"` // running, completed, failed
-	Total      int                 `json:"total"`
-	Completed  int                 `json:"completed"`
-	Found      int                 `json:"found"`
-	StartedAt  time.Time           `json:"started_at"`
+	ID          string             `json:"id"`
+	RequestID   string             `json:"request_id"`
+	AttackType  IntruderAttackType `json:"attack_type"`
+	Positions   []IntruderPosition `json:"positions"`
+	Wordlist    []string           `json:"-"`
+	Status      string             `json:"status"` // running, completed, failed
+	Total       int                `json:"total"`
+	Completed   int                `json:"completed"`
+	Found       int                `json:"found"`
+	StartedAt   time.Time          `json:"started_at"`
 	CompletedAt *time.Time         `json:"completed_at,omitempty"`
-	Error      string              `json:"error,omitempty"`
+	Error       string             `json:"error,omitempty"`
 }
 
 type IntruderResult struct {
@@ -67,9 +67,9 @@ type IntruderResult struct {
 }
 
 type Intruder struct {
-	mu     sync.RWMutex
-	runs   map[string]*IntruderRun
-	proxy  *ProxyServer
+	mu    sync.RWMutex
+	runs  map[string]*IntruderRun
+	proxy *ProxyServer
 }
 
 func NewIntruder(proxy *ProxyServer) *Intruder {
