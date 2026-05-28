@@ -1,0 +1,16 @@
+# Default ownership until team ownership is split further.
+* @iwiels
+
+# Release and security-sensitive areas
+/.github/workflows/ @iwiels
+/install.sh @iwiels
+/install-assets.sh @iwiels
+/install-assets.ps1 @iwiels
+/install-assets.bat @iwiels
+/.goreleaser.yaml @iwiels
+/internal/mcp/ @iwiels
+/internal/components/mcp/ @iwiels
+/internal/update/ @iwiels
+/internal/backup/ @iwiels
+/internal/memory/ @iwiels
+/cmd/proxy-server/ @iwiels

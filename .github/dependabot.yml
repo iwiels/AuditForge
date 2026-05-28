@@ -1,0 +1,66 @@
+# Dependabot config — designed to NOT spam.
+#
+# Rationale:
+# - github-actions: weekly is fine, low noise, security relevant.
+# - gomod (root + proxy): MONTHLY + grouped minor/patch + tight PR cap.
+#   We get ONE consolidated PR per ecosystem per month instead of N separate
+#   PRs (= N separate emails) every time a transitive dep ticks.
+#
+# Major version bumps still come as individual PRs so they get proper review.
+
+version: 2
+updates:
+  # GitHub Actions — small surface, weekly is OK.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "github-actions"
+    groups:
+      actions:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Root Go module — monthly + grouped.
+  - package-ecosystem: "gomod"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "go"
+    groups:
+      go-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Proxy-server Go module — monthly + grouped.
+  - package-ecosystem: "gomod"
+    directory: "/cmd/proxy-server"
+    schedule:
+      interval: "monthly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "go"
+      - "proxy-server"
+    groups:
+      proxy-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
